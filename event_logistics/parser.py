@@ -1,0 +1,344 @@
+"""Parse WhatsApp-style chat text into structured event-logistics rows.
+
+Input: pasted WhatsApp chat text (or a .txt chat export) in Hinglish,
+Hindi (Roman script) or English.
+Output: a list of row dicts with the columns used by the logistics sheet:
+
+    date, time, vendor, category, item, quantity, location, status,
+    contact, source
+
+Rules the parser follows:
+- It never invents prices or figures. Quantities come only from numbers
+  actually written in a message.
+- Vendor names come only from the message text or the sender name, matched
+  against the real companies Ankur works with (or the sender's own name).
+- Category comes from keyword matching (English + Roman Hindi).
+- Status is a best-effort read of the message wording ("ho gaya" -> Done,
+  "chahiye" -> Pending); anything unclear is "To do".
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+# Real companies Ankur has worked with on events. Never invent others.
+KNOWN_VENDORS = [
+    "The Promising Knot",
+    "Karan Decorators",
+    "Majestic Event",
+    "Vibrant Celebration",
+    "Evvara",
+    "WNR",
+    "The Event Troops",
+    "The Dream Weaviers",
+]
+
+# Category -> keywords (lowercase). English + Roman Hindi + a few Devanagari.
+CATEGORY_KEYWORDS = {
+    "Decor": [
+        "decor", "decoration", "sajawat", "sajaawat", "flowers", "phool",
+        "mandap", "backdrop", "lighting", "lights", "draping",
+        "entry gate", "toran", "rangoli", "centrepiece",
+        "centerpiece", "फूल", "सजावट",
+    ],
+    "F&B": [
+        "food", "khana", "catering", "menu", "buffet", "snacks", "snack",
+        "drinks", "drink", "juice", "sweets", "mithai", "dinner", "lunch",
+        "breakfast", "chaat", "paneer", "dal", "rice", "roti", "dessert",
+        "cake", "mocktail", "tea", "coffee", "chai", "water bottle",
+        "plates", "cutlery", "खाना",
+    ],
+    "Logistics": [
+        "chair", "kursi", "table", "transport", "truck", "gadi", "gaadi",
+        "vehicle", "generator", "tent", "shamiana", "delivery", "load",
+        "unloading", "parking", "security", "guard", "tenthouse",
+        "fan", "cooler", "ac ", "power", "cable", "extension",
+        "runner", "runners", "staff", "reporting",
+        "बैठक",
+    ],
+    "Show Flow": [
+        "show flow", "schedule", "baraat", "barat", "varmala", "phere",
+        "pheras", "sangeet", "performance", "anchor", "sound", "dj ",
+        "rehearsal", "walkthrough", "entry", "welcome", "ceremony",
+        "haldi", "mehndi", "reception",
+    ],
+    "Hospitality": [
+        "guest", "mehmaan", "mehman", "rooms", "room", "hotel", "stay",
+        "check-in", "checkin", "pickup", "pick up", "drop", "airport",
+        "gifts", "gift", "hampers", "hamper", "return gift",
+        "welcome drink", "towel",
+    ],
+}
+
+LOCATION_KEYWORDS = [
+    "hall", "lawn", "garden", "stage area", "entrance", "main gate",
+    "mandap area", "kitchen", "parking", "poolside", "terrace",
+    "banquet", "venue", "farmhouse", "resort", "lobby", "green room",
+    "dining area", "bar counter", "stage", "mandap",
+]
+
+DONE_WORDS = [
+    "ho gaya", "ho gaya hai", "ho gya", "done", "confirmed", "confirm ho gaya",
+    "booked", "ready hai", "ready ho gaya", "mil gaya", "aa gaya", "set hai",
+    "complete", "bhej diya", "delivered", "paid", "ok done", "sorted",
+]
+PENDING_WORDS = [
+    "chahiye", "karna hai", "pending", "baki", "baaki", "kab tak", "need",
+    "please", "kar do", "bhejo", "confirm karo", "arrange", "book karo",
+    "nahi aaya", "nahi hua", "missing",
+]
+
+# Quantity units the parser recognises (number + unit).
+QUANTITY_UNITS = [
+    "chairs", "chair", "kursi", "kursiyan", "tables", "table",
+    "guests", "guest", "mehmaan", "mehman", "people", "persons",
+    "plates", "plate", "boxes", "box", "packets", "packet",
+    "kg", "kgs", "litre", "litres", "liter", "liters", "bottles", "bottle",
+    "flowers", "flower", "lights", "light", "fans", "fan", "coolers",
+    "rooms", "room", "sofas", "sofa", "stages", "pieces", "piece",
+    "cartons", "carton", "dozen", "tents", "tent",
+    "vehicles", "vehicle", "trucks", "truck", "generators", "generator",
+    "hampers", "hamper", "gifts", "gift", "staff", "runners", "runner",
+    "volunteers", "volunteer", "cameras", "camera", "speakers", "speaker",
+    "mics", "mic", "banners", "banner",
+]
+
+PHONE_RE = re.compile(r"(?:\+91[\s\-]?)?[6-9]\d{4}[\s\-]?\d{5}")
+
+# WhatsApp export line, two common shapes:
+#   Android: 28/11/2026, 10:23 - Name: text
+#   iOS:     [28/11/2026, 10:23:15] Name: text
+TS_RE = re.compile(
+    r"^\[?(?P<date>\d{1,2}/\d{1,2}/\d{2,4}),?\s+"
+    r"(?P<time>\d{1,2}:\d{2}(?::\d{2})?\s*(?:[APap][Mm])?)\]?\s*"
+    r"(?:[-–]\s*)?(?P<rest>.*)$"
+)
+
+# A pasted line that starts with "Name: " is a new message, not a
+# continuation of the previous one.
+SENDER_LINE_RE = re.compile(r"^[A-Za-z][A-Za-z .'\-]{0,30}: ")
+
+TIME_PATTERNS = [
+    # 6:30 PM / 18:30 / 10:30
+    (re.compile(r"\b(\d{1,2}):(\d{2})\s*([APap][Mm])?\b"),
+     lambda h, m, ap: _clock(h, m, ap)),
+    # 10 baje / 10 baje tak / subah 9 / shaam 6 baje / dopahar 2 baje
+    (re.compile(r"\b(?:subah|morning)\s+(\d{1,2})\s*(?:baje)?\b"),
+     lambda h: f"{int(h):02d}:00"),
+    (re.compile(r"\b(?:shaam|sham|evening)\s+(\d{1,2})\s*(?:baje)?\b"),
+     lambda h: f"{(int(h) % 12) + 12:02d}:00"),
+    (re.compile(r"\b(?:dopahar|afternoon)\s+(\d{1,2})\s*(?:baje)?\b"),
+     lambda h: f"{(int(h) % 12) + 12:02d}:00"),
+    (re.compile(r"\b(?:raat|night)\s+(\d{1,2})\s*(?:baje)?\b"),
+     lambda h: f"{(int(h) % 12) + 12:02d}:00"),
+    (re.compile(r"\b(\d{1,2})\s*baje\b"), lambda h: _clock(h, "00", None)),
+    # 2 pm / 6 pm
+    (re.compile(r"\b(\d{1,2})\s*([APap][Mm])\b"),
+     lambda h, ap: _clock(h, "00", ap)),
+]
+
+
+def _clock(hour, minute, ampm):
+    hour = int(hour)
+    minute = int(minute)
+    if ampm:
+        ampm = ampm.lower()
+        if ampm == "pm" and hour < 12:
+            hour += 12
+        if ampm == "am" and hour == 12:
+            hour = 0
+    elif 1 <= hour <= 6:
+        # Bare early-hour times in event chats almost always mean PM
+        # ("4 baje" at a wedding is 4 PM, not 4 AM). Documented heuristic.
+        hour += 12
+    return f"{hour:02d}:{minute:02d}"
+
+
+def _extract_time(text):
+    """Find the first time mentioned in the text, as HH:MM, or ''."""
+    for pattern, fn in TIME_PATTERNS:
+        m = pattern.search(text)
+        if m:
+            try:
+                return fn(*m.groups())
+            except (ValueError, TypeError):
+                continue
+    return ""
+
+
+def _extract_quantities(text):
+    """Find (number, unit) pairs in the text; join as '150 chairs; 20 tables'.
+
+    Both orders occur in Hinglish chats: '150 chairs' and 'chairs 150'.
+    Number-first matches win when the two overlap ('flowers 200 pieces'
+    is '200 pieces', not '200 flowers').
+    """
+    units = "|".join(re.escape(u) for u in QUANTITY_UNITS)
+    num_first = re.compile(
+        r"(\d{1,3}(?:,\d{3})*|\d+)\s*(?:" + units + r")\b", re.IGNORECASE
+    )
+    unit_first = re.compile(
+        r"\b(" + units + r")\s+(\d{1,3}(?:,\d{3})*|\d+)\b", re.IGNORECASE
+    )
+    found = []
+    taken_spans = []
+    for m in num_first.finditer(text):
+        number = m.group(1).replace(",", "")
+        unit = m.group(0)[len(m.group(1)):].strip().lower()
+        found.append((m.start(), f"{number} {unit}"))
+        taken_spans.append(m.span())
+    for m in unit_first.finditer(text):
+        span = m.span()
+        if any(s <= span[0] < e or s < span[1] <= e for s, e in taken_spans):
+            continue
+        number = m.group(2).replace(",", "")
+        found.append((m.start(), f"{number} {m.group(1).lower()}"))
+        taken_spans.append(span)
+    found.sort()
+    return "; ".join(item for _, item in found)
+
+
+def _extract_vendor(text, sender):
+    """Vendor = a real company named in the text, else the sender if it is
+    a known company, else the sender's name (the person coordinating)."""
+    lowered = text.lower()
+    for vendor in KNOWN_VENDORS:
+        if vendor.lower() in lowered:
+            return vendor
+    if sender:
+        for vendor in KNOWN_VENDORS:
+            if vendor.lower() in sender.lower():
+                return vendor
+    return sender or ""
+
+
+def _extract_category(text):
+    lowered = " " + text.lower() + " "
+    best, best_hits = "General", 0
+    for category, keywords in CATEGORY_KEYWORDS.items():
+        hits = sum(1 for kw in keywords if kw.lower() in lowered)
+        if hits > best_hits:
+            best, best_hits = category, hits
+    return best
+
+
+def _extract_location(text):
+    lowered = text.lower()
+    for loc in LOCATION_KEYWORDS:
+        if loc in lowered:
+            return loc.title()
+    return ""
+
+
+def _extract_status(text):
+    lowered = text.lower()
+    for word in DONE_WORDS:
+        if word in lowered:
+            return "Done"
+    for word in PENDING_WORDS:
+        if word in lowered:
+            return "Pending"
+    return "To do"
+
+
+def _extract_contact(text):
+    m = PHONE_RE.search(text)
+    return m.group(0) if m else ""
+
+
+def _clean_item(text):
+    cleaned = " ".join(text.split())
+    return cleaned[:200]
+
+
+def split_messages(chat_text):
+    """Split chat text into messages: (date, time, sender, text).
+
+    Handles WhatsApp export lines with timestamps; continuation lines join
+    the previous message. Lines without any timestamp are treated as their
+    own messages, with an optional 'Name: text' sender split.
+    """
+    messages = []
+    for raw_line in chat_text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        m = TS_RE.match(line)
+        if m:
+            date_raw = m.group("date")
+            try:
+                date = datetime.strptime(date_raw, "%d/%m/%Y").date().isoformat()
+            except ValueError:
+                try:
+                    date = datetime.strptime(date_raw, "%d/%m/%y").date().isoformat()
+                except ValueError:
+                    date = date_raw
+            rest = m.group("rest")
+            if ": " in rest:
+                sender, text = rest.split(": ", 1)
+            else:
+                sender, text = "", rest
+            messages.append(
+                {"date": date, "time": m.group("time"), "sender": sender.strip(),
+                 "text": text.strip()}
+            )
+        elif messages and not SENDER_LINE_RE.match(line):
+            # Continuation of the previous message.
+            messages[-1]["text"] += " " + line
+        else:
+            if ": " in line:
+                sender, text = line.split(": ", 1)
+            else:
+                sender, text = "", line
+            messages.append(
+                {"date": "", "time": "", "sender": sender.strip(),
+                 "text": text.strip()}
+            )
+    return messages
+
+
+def parse_message(msg):
+    """Turn one split message into a logistics row dict."""
+    text = msg["text"]
+    time = _extract_time(text) or msg.get("time", "")
+    # Normalise a bare export time like "10:23:15" to HH:MM.
+    if time and len(time) > 5 and ":" in time:
+        time = time[:5]
+    return {
+        "date": msg.get("date", ""),
+        "time": time,
+        "vendor": _extract_vendor(text, msg.get("sender", "")),
+        "category": _extract_category(text),
+        "item": _clean_item(text),
+        "quantity": _extract_quantities(text),
+        "location": _extract_location(text),
+        "status": _extract_status(text),
+        "contact": _extract_contact(text),
+        "source": _clean_item(text),
+    }
+
+
+def parse_chat(chat_text):
+    """Parse full chat text into a list of logistics row dicts.
+
+    Skips system lines (e.g. 'Messages are end-to-end encrypted') and
+    messages with no usable text.
+    """
+    rows = []
+    for msg in split_messages(chat_text):
+        text = msg["text"].strip()
+        if not text:
+            continue
+        lowered = text.lower()
+        if any(skip in lowered for skip in (
+            "end-to-end encrypted",
+            "messages and calls are end-to-end",
+            "created this group",
+            "added ",
+            "removed ",
+            "changed the group",
+        )):
+            continue
+        rows.append(parse_message(msg))
+    return rows

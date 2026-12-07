@@ -1,0 +1,137 @@
+"""Unit tests for the chat parser and the Excel round-trip."""
+
+from pathlib import Path
+
+from openpyxl import load_workbook
+
+from event_logistics import parse_chat, write_xlsx
+from event_logistics.parser import (
+    _extract_category,
+    _extract_quantities,
+    _extract_status,
+    _extract_time,
+    _extract_vendor,
+    split_messages,
+)
+
+SAMPLE = Path(__file__).parent.parent / "sample_chat.txt"
+
+
+def test_split_whatsapp_export():
+    text = (
+        "[02/12/2026, 10:15:23] Ankur: hello\n"
+        "[02/12/2026, 10:16:00] Karan: ok done\n"
+        "continued line joins the previous message\n"
+    )
+    msgs = split_messages(text)
+    assert len(msgs) == 2
+    assert msgs[0]["sender"] == "Ankur"
+    assert msgs[0]["date"] == "2026-12-02"
+    assert msgs[1]["text"] == "ok done continued line joins the previous message"
+
+
+def test_split_plain_lines_without_timestamps():
+    msgs = split_messages("Ankur: chairs 150 chahiye\nKaran: ho gaya")
+    assert len(msgs) == 2
+    assert msgs[0]["sender"] == "Ankur"
+
+
+def test_time_baje():
+    assert _extract_time("decor 4 baje tak ready chahiye") == "16:00"
+    assert _extract_time("khana shaam 7 baje serve hoga") == "19:00"
+    assert _extract_time("subah 9 baje reporting") == "09:00"
+    assert _extract_time("dopahar 12 baje tak") == "12:00"
+
+
+def test_time_pm_formats():
+    assert _extract_time("sound check 4:30 PM") == "16:30"
+    assert _extract_time("dinner 7 PM lawn side") == "19:00"
+    assert _extract_time("meeting 10:30") == "10:30"
+
+
+def test_quantity_extraction():
+    assert _extract_quantities("chairs 150 aur tables 20 chahiye") == "150 chairs; 20 tables"
+    assert _extract_quantities("dinner 200 guests ka hai, paneer 50 kg") == "200 guests; 50 kg"
+    assert _extract_quantities("flowers 200 pieces") == "200 pieces"
+    assert _extract_quantities("koi number nahi hai") == ""
+
+
+def test_vendor_known_company_in_text():
+    row = parse_chat("Ankur: Karan Decorators — stage ka decor ready karo")[0]
+    assert row["vendor"] == "Karan Decorators"
+
+
+def test_vendor_sender_is_company():
+    msgs = split_messages("[02/12/2026, 10:18:40] Karan Decorators: ho gaya sir")
+    row = parse_chat("[02/12/2026, 10:18:40] Karan Decorators: ho gaya sir")[0]
+    assert row["vendor"] == "Karan Decorators"
+    assert msgs[0]["sender"] == "Karan Decorators"
+
+
+def test_category_hinglish():
+    assert _extract_category("khana 7 baje serve hoga, paneer 50 kg") == "F&B"
+    assert _extract_category("kursi 150 chahiye hall me") == "Logistics"
+    assert _extract_category("stage aur mandap ka decor, flowers 200") == "Decor"
+    assert _extract_category("baraat entry 6 baje, varmala 7 baje") == "Show Flow"
+    assert _extract_category("guest rooms 10 book karo, airport pickup") == "Hospitality"
+
+
+def test_status_detection():
+    assert _extract_status("ho gaya sir, stage setup complete") == "Done"
+    assert _extract_status("chairs 150 chahiye, arrange kar do") == "Pending"
+    assert _extract_status("200 hampers kab tak milenge?") == "Pending"
+    assert _extract_status("photography team 6 PM entry") == "To do"
+
+
+def test_contact_extraction():
+    row = parse_chat("Ankur: 6 runners chahiye, contact 9812345670")[0]
+    assert row["contact"] == "9812345670"
+
+
+def test_no_prices_invented():
+    """The parser never outputs a price — rows carry no price column and
+    no currency symbols."""
+    rows = parse_chat(SAMPLE.read_text(encoding="utf-8"))
+    assert rows
+    for row in rows:
+        assert "price" not in row
+        assert "₹" not in row["item"]
+
+
+def test_sample_chat_end_to_end():
+    rows = parse_chat(SAMPLE.read_text(encoding="utf-8"))
+    assert len(rows) == 19
+    vendors = {row["vendor"] for row in rows}
+    for company in ("Karan Decorators", "Vibrant Celebration", "Majestic Event",
+                    "The Promising Knot", "Evvara", "WNR", "The Event Troops",
+                    "The Dream Weaviers"):
+        assert company in vendors
+    categories = {row["category"] for row in rows}
+    assert {"Decor", "F&B", "Logistics", "Show Flow", "Hospitality"} <= categories
+    # A row with a real quantity and a real time.
+    dinner = [r for r in rows if "200 guests" in r["quantity"]]
+    assert dinner and dinner[0]["time"] == "19:00"
+    done_rows = [r for r in rows if r["status"] == "Done"]
+    assert len(done_rows) >= 3
+    # No false-positive quantities (e.g. "DJ set 5 PM" is not "5 set").
+    assert all("set" not in r["quantity"] for r in rows)
+    # Runners are logistics, not decor.
+    runners = [r for r in rows if "runners" in r["item"]][0]
+    assert runners["category"] == "Logistics"
+
+
+def test_excel_roundtrip(tmp_path):
+    rows = parse_chat(SAMPLE.read_text(encoding="utf-8"))
+    out = tmp_path / "sheet.xlsx"
+    write_xlsx(rows, str(out))
+    wb = load_workbook(out)
+    ws = wb["Logistics Sheet"]
+    headers = [cell.value for cell in ws[1]]
+    assert headers == ["Date", "Time", "Vendor", "Category", "Item / Task",
+                       "Quantity", "Location / Venue Area", "Status",
+                       "Contact", "Source Message"]
+    assert ws.max_row == len(rows) + 1
+    # Spot-check one data row: the dinner row keeps its quantity and time.
+    dinner = [r for r in ws.iter_rows(min_row=2, values_only=True)
+              if r[5] and "200 guests" in str(r[5])]
+    assert dinner and dinner[0][1] == "19:00"

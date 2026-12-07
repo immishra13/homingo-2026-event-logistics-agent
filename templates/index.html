@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Logistics Agent — WhatsApp chat to Excel sheet</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Event Logistics Agent</h1>
+    <p class="sub">Paste a WhatsApp chat (Hinglish / Hindi / English) and get a clean
+    Excel logistics sheet — date, time, vendor, category, item, quantity,
+    location, status, contact. No prices are ever invented.</p>
+  </header>
+
+  <section class="card">
+    <label for="chat">WhatsApp chat text</label>
+    <textarea id="chat" rows="12" placeholder="Paste the chat here, or upload a .txt export below…"></textarea>
+    <div class="row">
+      <input type="file" id="file" accept=".txt">
+      <button id="load-sample" type="button" class="ghost">Load sample chat</button>
+    </div>
+    <div class="row">
+      <button id="parse" type="button" class="primary">Parse chat</button>
+      <button id="download" type="button" disabled>Download .xlsx</button>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+
+  <section class="card" id="preview-card" hidden>
+    <h2>Preview — <span id="count">0</span> rows</h2>
+    <div class="table-wrap">
+      <table id="preview">
+        <thead>
+          <tr>
+            <th>Date</th><th>Time</th><th>Vendor</th><th>Category</th>
+            <th>Item / Task</th><th>Quantity</th><th>Location</th>
+            <th>Status</th><th>Contact</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <p>Sample data uses Ankur's real event companies (The Promising Knot, Karan
+    Decorators, Majestic Event, Vibrant Celebration, Evvara, WNR, The Event
+    Troops, The Dream Weaviers). Built for Homingo Hack Days 2026.</p>
+  </footer>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
