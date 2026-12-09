@@ -93,6 +93,10 @@ tests/test_parser.py     Unit tests
 templates/index.html    Web UI page (plain HTML/CSS/JS)
 static/style.css        Normal CSS, no frameworks
 static/app.js           Vanilla JS, no libraries
+DEMO_SCRIPT.md          60-75s demo video script (screen recording + voiceover)
+PITCH_DECK.md           7-slide pitch deck (submission requirement)
+requirements.txt        Runtime deps: Flask + openpyxl
+requirements-dev.txt    Dev deps: pytest
 ```
 
 ## Notes
@@ -101,6 +105,6 @@ static/app.js           Vanilla JS, no libraries
 - AI approach: rule-based NLP — regex/keyword extraction and classification (time, quantity, vendor, category, status). No LLM, no external model or API call.
 - `sample_chat.txt` is clearly sample data (fictional messages, 2 Dec 2026,
   Mehta wedding) — the parser works on any real chat export the same way.
-- Homingo registration (Pass ID `HK26-6D237F`, solo) was made under the
-  Agents track; this idea fits the Automation track — the track choice is
-  confirmed at submission time (submission window 4–6 Dec 2026).
+- Homingo Hack Days 2026: submitted 7 Dec 2026, 16:50 IST, Agents track
+  (Pass ID `HK26-6D237F`, solo), in the reopened final window. Results
+  21 Dec 2026, 18:00 IST.
