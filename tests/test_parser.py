@@ -49,6 +49,17 @@ def test_time_pm_formats():
     assert _extract_time("meeting 10:30") == "10:30"
 
 
+def test_time_first_mentioned_wins():
+    """With two times in one message, the earliest mention is the row
+    time, whatever format each is written in."""
+    assert _extract_time("baraat 6 PM, varmala 7:30 PM") == "18:00"
+    assert _extract_time("baraat 6 baje, varmala 7:30 PM") == "18:00"
+    assert _extract_time("sound check 4:30 PM, dinner 7 PM") == "16:30"
+    # A qualifier still beats the bare time inside it.
+    assert _extract_time("khana shaam 7 baje serve hoga") == "19:00"
+    assert _extract_time("subah 9 baje reporting") == "09:00"
+
+
 def test_quantity_extraction():
     assert _extract_quantities("chairs 150 aur tables 20 chahiye") == "150 chairs; 20 tables"
     assert _extract_quantities("dinner 200 guests ka hai, paneer 50 kg") == "200 guests; 50 kg"
