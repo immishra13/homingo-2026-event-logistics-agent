@@ -156,15 +156,27 @@ def _clock(hour, minute, ampm):
 
 
 def _extract_time(text):
-    """Find the first time mentioned in the text, as HH:MM, or ''."""
-    for pattern, fn in TIME_PATTERNS:
+    """Find the first time mentioned in the text, as HH:MM, or ''.
+
+    "First" means earliest in the message, not first pattern in
+    TIME_PATTERNS: in "baraat 6 PM, varmala 7:30 PM" the row time is
+    18:00, even though the HH:MM pattern is checked before the PM one.
+    Pattern order only breaks ties, and a qualified match ("shaam 7
+    baje") starts before the bare "7 baje" inside it, so it still wins.
+    """
+    best = None  # (start, pattern index, value)
+    for index, (pattern, fn) in enumerate(TIME_PATTERNS):
         m = pattern.search(text)
-        if m:
-            try:
-                return fn(*m.groups())
-            except (ValueError, TypeError):
-                continue
-    return ""
+        if not m:
+            continue
+        try:
+            value = fn(*m.groups())
+        except (ValueError, TypeError):
+            continue
+        candidate = (m.start(), index, value)
+        if best is None or candidate[:2] < best[:2]:
+            best = candidate
+    return best[2] if best else ""
 
 
 def _extract_quantities(text):
