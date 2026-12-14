@@ -131,6 +131,21 @@ def test_sample_chat_end_to_end():
     assert runners["category"] == "Logistics"
 
 
+def test_export_timestamp_time_normalised():
+    """When the message text has no time, the row time comes from the
+    export timestamp and must be 24-hour HH:MM — PM/AM and seconds in
+    the timestamp must not leak through raw."""
+    cases = [
+        ("[02/12/2026, 2:30:15 PM] Ankur: chairs lagao", "14:30"),
+        ("[02/12/2026, 12:05:00 AM] Ankur: chairs lagao", "00:05"),
+        ("02/12/2026, 7:45 PM - Ankur: chairs lagao", "19:45"),
+        ("[02/12/2026, 14:30:15] Ankur: chairs lagao", "14:30"),
+        ("[02/12/2026, 2:30:15] Ankur: chairs lagao", "02:30"),
+    ]
+    for line, expected in cases:
+        assert parse_chat(line)[0]["time"] == expected, line
+
+
 def test_excel_roundtrip(tmp_path):
     rows = parse_chat(SAMPLE.read_text(encoding="utf-8"))
     out = tmp_path / "sheet.xlsx"
