@@ -310,13 +310,29 @@ def split_messages(chat_text):
     return messages
 
 
+def _normalise_export_time(raw):
+    """Normalise a WhatsApp export timestamp time to 24-hour HH:MM.
+
+    Handles "14:30:15" (24-hour, seconds dropped), "2:30:15 PM" and
+    "7:45 PM" (12-hour). A bare time with no AM/PM is already 24-hour
+    in an export, so the message-text PM heuristic must not apply.
+    """
+    m = re.match(r"\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*([APap][Mm])?\s*$", raw or "")
+    if not m:
+        return raw or ""
+    hour, minute, ampm = int(m.group(1)), int(m.group(2)), m.group(3)
+    if ampm:
+        if ampm.lower() == "pm" and hour < 12:
+            hour += 12
+        elif ampm.lower() == "am" and hour == 12:
+            hour = 0
+    return f"{hour:02d}:{minute:02d}"
+
+
 def parse_message(msg):
     """Turn one split message into a logistics row dict."""
     text = msg["text"]
-    time = _extract_time(text) or msg.get("time", "")
-    # Normalise a bare export time like "10:23:15" to HH:MM.
-    if time and len(time) > 5 and ":" in time:
-        time = time[:5]
+    time = _extract_time(text) or _normalise_export_time(msg.get("time", ""))
     return {
         "date": msg.get("date", ""),
         "time": time,
