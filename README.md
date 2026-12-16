@@ -33,8 +33,10 @@ names and is labelled as sample.
 actually written in a message, and there is no price column at all.
 
 Time heuristic (documented): bare early-hour times in event chats usually
-mean PM — `4 baje` reads as 16:00. Qualified times (`subah 9 baje`,
-`shaam 7 baje`, `4:30 PM`) always win.
+mean PM — `4 baje` reads as 16:00. When a message mentions two times, the
+first one mentioned is the row time (`baraat 6 PM, varmala 7:30 PM` →
+18:00); a qualifier still beats the bare time inside it (`shaam 7 baje`
+reads as 19:00, not 07:00).
 
 ## Run it
 
@@ -86,6 +88,7 @@ and an Excel round-trip (write → read back → same rows).
 app.py                  Flask web UI (paste chat -> preview -> download .xlsx)
 cli.py                  CLI: .txt chat export -> .xlsx
 event_logistics/
+  __init__.py           Package exports (parse_chat, write_xlsx)
   parser.py             WhatsApp splitting + field extraction (the core)
   excel_writer.py       openpyxl sheet: header, freeze panes, filters
 sample_chat.txt         Sample wedding chat (fictional messages, real companies)
