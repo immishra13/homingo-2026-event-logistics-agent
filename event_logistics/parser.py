@@ -363,10 +363,16 @@ def parse_chat(chat_text):
             "end-to-end encrypted",
             "messages and calls are end-to-end",
             "created this group",
-            "added ",
-            "removed ",
             "changed the group",
         )):
+            continue
+        # "X added Y" / "X removed Y" are WhatsApp system lines, but a
+        # vendor can also write "added 50 chairs hall me". Only treat
+        # added/removed as system noise when there is no sender and no
+        # quantity, so real logistics updates are never dropped.
+        if ("added " in lowered or "removed " in lowered) and not (
+            msg.get("sender", "").strip() or _extract_quantities(text)
+        ):
             continue
         rows.append(parse_message(msg))
     return rows
