@@ -161,3 +161,16 @@ def test_excel_roundtrip(tmp_path):
     dinner = [r for r in ws.iter_rows(min_row=2, values_only=True)
               if r[5] and "200 guests" in str(r[5])]
     assert dinner and dinner[0][1] == "19:00"
+
+
+def test_added_removed_vendor_updates_kept_system_lines_skipped():
+    text = (
+        "[17/12/2026, 09:00:00] Ankur added Ravi\n"
+        "[17/12/2026, 09:01:00] Sharma Tent: added 50 chairs hall me\n"
+        "[17/12/2026, 09:02:00] Sharma Tent: removed 10 tables stage se\n"
+        "[17/12/2026, 09:03:00] Ankur removed Ravi\n"
+    )
+    rows = parse_chat(text)
+    assert len(rows) == 2
+    assert rows[0]["quantity"] == "50 chairs"
+    assert rows[1]["quantity"] == "10 tables"
