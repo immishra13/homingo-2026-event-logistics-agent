@@ -174,3 +174,14 @@ def test_added_removed_vendor_updates_kept_system_lines_skipped():
     assert len(rows) == 2
     assert rows[0]["quantity"] == "50 chairs"
     assert rows[1]["quantity"] == "10 tables"
+
+
+def test_qualified_time_keeps_minutes():
+    """'shaam 7:30 baje' is 19:30, not 19:00: the qualified pattern
+    starts before the bare clock time inside it, so it must carry
+    the minutes itself instead of dropping them."""
+    assert _extract_time("khana shaam 7:30 baje serve hoga") == "19:30"
+    assert _extract_time("subah 9:30 baje reporting") == "09:30"
+    assert _extract_time("dopahar 2:15 baje lunch") == "14:15"
+    assert _extract_time("raat 11:45 baje generator band") == "23:45"
+    assert _extract_time("khana shaam 7 baje serve hoga") == "19:00"
