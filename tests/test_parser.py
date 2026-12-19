@@ -185,3 +185,12 @@ def test_qualified_time_keeps_minutes():
     assert _extract_time("dopahar 2:15 baje lunch") == "14:15"
     assert _extract_time("raat 11:45 baje generator band") == "23:45"
     assert _extract_time("khana shaam 7 baje serve hoga") == "19:00"
+
+
+def test_raat_midnight_and_early_hours():
+    """'raat 12 baje' is midnight, not noon; 'raat 1' is 01:00."""
+    assert _extract_time("baraat raat 12 baje niklegi") == "00:00"
+    assert _extract_time("sound check raat 12:30 baje") == "00:30"
+    assert _extract_time("wrap up raat 1 baje") == "01:00"
+    assert _extract_time("khana raat 11 baje") == "23:00"
+    assert _extract_time("generator raat 8 baje on") == "20:00"

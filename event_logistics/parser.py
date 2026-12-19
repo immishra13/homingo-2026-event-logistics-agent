@@ -131,12 +131,24 @@ TIME_PATTERNS = [
     (re.compile(r"\b(?:dopahar|afternoon)\s+(\d{1,2})(?::(\d{2}))?\s*(?:baje)?\b"),
      lambda h, m=None: f"{(int(h) % 12) + 12:02d}:{m or '00'}"),
     (re.compile(r"\b(?:raat|night)\s+(\d{1,2})(?::(\d{2}))?\s*(?:baje)?\b"),
-     lambda h, m=None: f"{(int(h) % 12) + 12:02d}:{m or '00'}"),
+     lambda h, m=None: _raat(h, m)),
     (re.compile(r"\b(\d{1,2})\s*baje\b"), lambda h: _clock(h, "00", None)),
     # 2 pm / 6 pm
     (re.compile(r"\b(\d{1,2})\s*([APap][Mm])\b"),
      lambda h, ap: _clock(h, "00", ap)),
 ]
+
+
+def _raat(hour, minute=None):
+    """'raat 11' is 23:00, but 'raat 12' is midnight (00:00) and
+    'raat 1' is 01:00, not 13:00. Hours 7-11 are evening (+12);
+    12 wraps to 0 and 1-6 stay as written."""
+    hour = int(hour)
+    if hour == 12:
+        hour = 0
+    elif 7 <= hour <= 11:
+        hour += 12
+    return f"{hour:02d}:{minute or '00'}"
 
 
 def _clock(hour, minute, ampm):
