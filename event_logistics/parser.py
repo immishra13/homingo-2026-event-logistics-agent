@@ -199,11 +199,14 @@ def _extract_quantities(text):
     is '200 pieces', not '200 flowers').
     """
     units = "|".join(re.escape(u) for u in QUANTITY_UNITS)
+    # Decimals count whole: "2.5 kg" is 2.5, not the "5 kg" a plain
+    # integer pattern finds after the dot.
+    number = r"\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?"
     num_first = re.compile(
-        r"(\d{1,3}(?:,\d{3})*|\d+)\s*(?:" + units + r")\b", re.IGNORECASE
+        r"(?<![\d.,])(" + number + r")\s*(?:" + units + r")\b", re.IGNORECASE
     )
     unit_first = re.compile(
-        r"\b(" + units + r")\s+(\d{1,3}(?:,\d{3})*|\d+)\b", re.IGNORECASE
+        r"\b(" + units + r")\s+(" + number + r")\b", re.IGNORECASE
     )
     found = []
     taken_spans = []

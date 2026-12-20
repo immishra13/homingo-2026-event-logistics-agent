@@ -194,3 +194,11 @@ def test_raat_midnight_and_early_hours():
     assert _extract_time("wrap up raat 1 baje") == "01:00"
     assert _extract_time("khana raat 11 baje") == "23:00"
     assert _extract_time("generator raat 8 baje on") == "20:00"
+
+
+def test_decimal_quantities_kept_whole():
+    """'2.5 kg' is 2.5 kg, not 5 kg: the integer pattern used to match
+    only the digits after the dot."""
+    assert _extract_quantities("2.5 kg paneer chahiye") == "2.5 kg"
+    assert _extract_quantities("10.5 litre juice") == "10.5 litre"
+    assert _extract_quantities("150 chairs, 1,500 guests") == "150 chairs; 1500 guests"
