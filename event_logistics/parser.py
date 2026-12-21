@@ -240,11 +240,23 @@ def _extract_vendor(text, sender):
     return sender or ""
 
 
+def _keyword_hit(keyword, lowered):
+    """Whole-word match for ASCII keywords, substring for the rest.
+
+    Plain substring matching read "chai" (tea) inside "chahiye"
+    (needed), so "50 chairs chahiye" landed in F&B, not Logistics.
+    """
+    kw = keyword.strip().lower()
+    if kw.isascii():
+        return re.search(r"\b" + re.escape(kw) + r"s?\b", lowered) is not None
+    return kw in lowered
+
+
 def _extract_category(text):
-    lowered = " " + text.lower() + " "
+    lowered = text.lower()
     best, best_hits = "General", 0
     for category, keywords in CATEGORY_KEYWORDS.items():
-        hits = sum(1 for kw in keywords if kw.lower() in lowered)
+        hits = sum(1 for kw in keywords if _keyword_hit(kw, lowered))
         if hits > best_hits:
             best, best_hits = category, hits
     return best
