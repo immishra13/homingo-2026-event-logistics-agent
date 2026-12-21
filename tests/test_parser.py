@@ -202,3 +202,11 @@ def test_decimal_quantities_kept_whole():
     assert _extract_quantities("2.5 kg paneer chahiye") == "2.5 kg"
     assert _extract_quantities("10.5 litre juice") == "10.5 litre"
     assert _extract_quantities("150 chairs, 1,500 guests") == "150 chairs; 1500 guests"
+
+
+def test_chahiye_is_not_chai():
+    """'chahiye' (needed) contains 'chai' (tea): substring matching put
+    chair requests in F&B. Keywords now match whole words only."""
+    assert _extract_category("50 chairs hall me chahiye") == "Logistics"
+    assert _extract_category("chai chahiye guests ke liye") == "F&B"
+    assert _extract_category("generator chahiye parking me") == "Logistics"
