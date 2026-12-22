@@ -210,3 +210,14 @@ def test_chahiye_is_not_chai():
     assert _extract_category("50 chairs hall me chahiye") == "Logistics"
     assert _extract_category("chai chahiye guests ke liye") == "F&B"
     assert _extract_category("generator chahiye parking me") == "Logistics"
+
+
+def test_negated_done_is_pending_not_done():
+    """A negation flips a done word: 'paid nahi hua' is unpaid, and
+    'ready nahi hai' is not ready. Plain substring matching marked
+    both Done (or missed them), so the sheet lied about the work."""
+    assert _extract_status("payment paid nahi hua") == "Pending"
+    assert _extract_status("stage ready nahi hai") == "Pending"
+    assert _extract_status("decor not done yet") == "Pending"
+    assert _extract_status("payment paid ho gaya") == "Done"
+    assert _extract_status("stage ready hai") == "Done"
