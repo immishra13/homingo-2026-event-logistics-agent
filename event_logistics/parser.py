@@ -270,8 +270,22 @@ def _extract_location(text):
     return ""
 
 
+# A done word with a negation next to it means the opposite:
+# "payment paid nahi hua" (not paid yet), "stage ready nahi hai"
+# (not ready), "decor not done". Hinglish puts "nahi" after the verb,
+# English puts "not" before it, so both shapes are checked first.
+NEGATED_DONE_RE = re.compile(
+    r"\b(?:paid|done|ready|confirmed|confirm|booked|complete|delivered|"
+    r"sorted|ho gaya|ho gya|aa gaya|mil gaya|bhej diya)\b[^.]{0,12}\bnahi\b"
+    r"|\bnot\s+(?:done|ready|paid|confirmed|booked|complete|delivered)\b"
+    r"|\b(?:ready|confirm|booked|paid|done)\s+nahi\b"
+)
+
+
 def _extract_status(text):
     lowered = text.lower()
+    if NEGATED_DONE_RE.search(lowered):
+        return "Pending"
     for word in DONE_WORDS:
         if word in lowered:
             return "Done"
