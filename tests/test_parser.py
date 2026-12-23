@@ -221,3 +221,12 @@ def test_negated_done_is_pending_not_done():
     assert _extract_status("decor not done yet") == "Pending"
     assert _extract_status("payment paid ho gaya") == "Done"
     assert _extract_status("stage ready hai") == "Done"
+
+
+def test_unpaid_and_incomplete_are_pending_not_done():
+    """'unpaid' contains 'paid' and 'incomplete' contains 'complete':
+    substring matching filed both as Done, the exact opposite."""
+    assert _extract_status("vendor payment unpaid hai") == "Pending"
+    assert _extract_status("decor incomplete hai") == "Pending"
+    assert _extract_status("payment paid ho gaya") == "Done"
+    assert _extract_status("kaam complete hai") == "Done"
