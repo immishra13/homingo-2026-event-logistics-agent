@@ -86,7 +86,7 @@ DONE_WORDS = [
 PENDING_WORDS = [
     "chahiye", "karna hai", "pending", "baki", "baaki", "kab tak", "need",
     "please", "kar do", "bhejo", "confirm karo", "arrange", "book karo",
-    "nahi aaya", "nahi hua", "missing",
+    "nahi aaya", "nahi hua", "missing", "unpaid", "incomplete",
 ]
 
 # Quantity units the parser recognises (number + unit).
@@ -286,11 +286,16 @@ def _extract_status(text):
     lowered = text.lower()
     if NEGATED_DONE_RE.search(lowered):
         return "Pending"
+    # Whole words only: "unpaid" contains "paid" and "incomplete"
+    # contains "complete", so substring matching filed both as Done.
+    # The prefix is the meaning, not noise, so those two win first.
+    if re.search(r"\b(?:unpaid|incomplete)\b", lowered):
+        return "Pending"
     for word in DONE_WORDS:
-        if word in lowered:
+        if re.search(r"\b" + re.escape(word) + r"\b", lowered):
             return "Done"
     for word in PENDING_WORDS:
-        if word in lowered:
+        if re.search(r"\b" + re.escape(word) + r"\b", lowered):
             return "Pending"
     return "To do"
 
