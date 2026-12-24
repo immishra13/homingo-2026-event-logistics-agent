@@ -230,3 +230,15 @@ def test_unpaid_and_incomplete_are_pending_not_done():
     assert _extract_status("decor incomplete hai") == "Pending"
     assert _extract_status("payment paid ho gaya") == "Done"
     assert _extract_status("kaam complete hai") == "Done"
+
+
+def test_dot_times_are_times_not_minutes_as_hour():
+    """Vendors write "7.30 baje" with a dot. The bare-baje pattern
+    used to read the minutes as the hour: 30:00, an hour that does
+    not exist, and "shaam 7.30" dropped the minutes to 19:00."""
+    assert _extract_time("baraat 4.30 baje niklegi") == "16:30"
+    assert _extract_time("sound check 4.30 PM") == "16:30"
+    assert _extract_time("khana shaam 7.30 baje serve hoga") == "19:30"
+    assert _extract_time("subah 9.30 baje reporting") == "09:30"
+    # A decimal quantity is not a time.
+    assert _extract_time("2.50 kg paneer chahiye") == ""

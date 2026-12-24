@@ -123,14 +123,20 @@ TIME_PATTERNS = [
     # 6:30 PM / 18:30 / 10:30
     (re.compile(r"\b(\d{1,2}):(\d{2})\s*([APap][Mm])?\b"),
      lambda h, m, ap: _clock(h, m, ap)),
+    # 7.30 baje / 4.30 PM: vendors write the dot form often. Without
+    # this, the bare-baje pattern below read the minutes as the hour
+    # ("7.30 baje" became 30:00). Baje or AM/PM is required so a
+    # decimal quantity like "2.50 kg" is never read as a time.
+    (re.compile(r"\b(\d{1,2})\.(\d{2})\s*(?:baje\b|([APap][Mm])\b)"),
+     lambda h, m, ap: _clock(h, m, ap)),
     # 10 baje / 10 baje tak / subah 9 / shaam 6 baje / dopahar 2 baje
-    (re.compile(r"\b(?:subah|morning)\s+(\d{1,2})(?::(\d{2}))?\s*(?:baje)?\b"),
+    (re.compile(r"\b(?:subah|morning)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
      lambda h, m=None: f"{int(h):02d}:{m or '00'}"),
-    (re.compile(r"\b(?:shaam|sham|evening)\s+(\d{1,2})(?::(\d{2}))?\s*(?:baje)?\b"),
+    (re.compile(r"\b(?:shaam|sham|evening)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
      lambda h, m=None: f"{(int(h) % 12) + 12:02d}:{m or '00'}"),
-    (re.compile(r"\b(?:dopahar|afternoon)\s+(\d{1,2})(?::(\d{2}))?\s*(?:baje)?\b"),
+    (re.compile(r"\b(?:dopahar|afternoon)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
      lambda h, m=None: f"{(int(h) % 12) + 12:02d}:{m or '00'}"),
-    (re.compile(r"\b(?:raat|night)\s+(\d{1,2})(?::(\d{2}))?\s*(?:baje)?\b"),
+    (re.compile(r"\b(?:raat|night)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
      lambda h, m=None: _raat(h, m)),
     (re.compile(r"\b(\d{1,2})\s*baje\b"), lambda h: _clock(h, "00", None)),
     # 2 pm / 6 pm
