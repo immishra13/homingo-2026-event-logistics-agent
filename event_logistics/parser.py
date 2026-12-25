@@ -129,14 +129,16 @@ TIME_PATTERNS = [
     # decimal quantity like "2.50 kg" is never read as a time.
     (re.compile(r"\b(\d{1,2})\.(\d{2})\s*(?:baje\b|([APap][Mm])\b)"),
      lambda h, m, ap: _clock(h, m, ap)),
-    # 10 baje / 10 baje tak / subah 9 / shaam 6 baje / dopahar 2 baje
-    (re.compile(r"\b(?:subah|morning)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
+    # 10 baje / subah 9 / shaam 6 baje / shaam ko 7 baje: the "ko" form
+    # is how vendors actually write it; without it "shaam ko 7 baje"
+    # fell through to bare-baje and read 07:00, not 19:00.
+    (re.compile(r"\b(?:subah|morning)\s+(?:ko\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
      lambda h, m=None: f"{int(h):02d}:{m or '00'}"),
-    (re.compile(r"\b(?:shaam|sham|evening)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
+    (re.compile(r"\b(?:shaam|sham|evening)\s+(?:ko\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
      lambda h, m=None: f"{(int(h) % 12) + 12:02d}:{m or '00'}"),
-    (re.compile(r"\b(?:dopahar|afternoon)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
+    (re.compile(r"\b(?:dopahar|afternoon)\s+(?:ko\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
      lambda h, m=None: f"{(int(h) % 12) + 12:02d}:{m or '00'}"),
-    (re.compile(r"\b(?:raat|night)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
+    (re.compile(r"\b(?:raat|night)\s+(?:ko\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:baje)?\b"),
      lambda h, m=None: _raat(h, m)),
     (re.compile(r"\b(\d{1,2})\s*baje\b"), lambda h: _clock(h, "00", None)),
     # 2 pm / 6 pm
