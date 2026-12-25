@@ -242,3 +242,14 @@ def test_dot_times_are_times_not_minutes_as_hour():
     assert _extract_time("subah 9.30 baje reporting") == "09:30"
     # A decimal quantity is not a time.
     assert _extract_time("2.50 kg paneer chahiye") == ""
+
+
+def test_qualified_ko_times_keep_their_qualifier():
+    """Vendors write "shaam ko 7 baje", with "ko" between the qualifier
+    and the hour. The qualifier patterns did not allow it, so the bare
+    "7 baje" rule won and evening times landed in the morning."""
+    assert _extract_time("baraat shaam ko 7 baje niklegi") == "19:00"
+    assert _extract_time("sound raat ko 9 baje band hoga") == "21:00"
+    assert _extract_time("reporting subah ko 9 baje hai") == "09:00"
+    assert _extract_time("lunch dopahar ko 2 baje serve hoga") == "14:00"
+    assert _extract_time("khana shaam ko 7.30 baje serve hoga") == "19:30"
