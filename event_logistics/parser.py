@@ -120,6 +120,18 @@ TS_RE = re.compile(
 SENDER_LINE_RE = re.compile(r"^[A-Za-z][A-Za-z .'\-]{0,30}: ")
 
 TIME_PATTERNS = [
+    # saadhe 7 baje (7:30) / sava 7 (7:15) / paune 8 (7:45), with an
+    # optional qualifier: "shaam saadhe 6 baje" is 18:30. Without this
+    # the bare-baje rule read "saadhe 7 baje" as 07:00 and "paune 8
+    # baje" as 08:00, and "subah saadhe 9" matched nothing at all.
+    (re.compile(
+        r"\b(?:(subah|morning|shaam|sham|evening|dopahar|afternoon|raat|night)"
+        r"\s+(?:ko\s+)?)?(saadhe|sade|sava|paune)\s+(\d{1,2})(?:\s*baje)?\b"),
+     lambda qual, frac, h: _fractional(qual, frac, h)),
+    # dedh baje is 1:30, dhai baje is 2:30: the two hours Hinglish
+    # never writes as a number. Bare event-chat hours mean PM.
+    (re.compile(r"\b(dedh|dhai)\s+baje\b"),
+     lambda word: "13:30" if word == "dedh" else "14:30"),
     # 6:30 PM / 18:30 / 10:30
     (re.compile(r"\b(\d{1,2}):(\d{2})\s*([APap][Mm])?\b"),
      lambda h, m, ap: _clock(h, m, ap)),
@@ -145,6 +157,31 @@ TIME_PATTERNS = [
     (re.compile(r"\b(\d{1,2})\s*([APap][Mm])\b"),
      lambda h, ap: _clock(h, "00", ap)),
 ]
+
+
+def _fractional(qualifier, fraction, hour):
+    """Hinglish fractional hours: saadhe 7 = 7:30, sava 7 = 7:15,
+    paune 8 = 7:45 (a quarter to 8, so the hour drops by one).
+    The qualifier sets AM/PM the same way the plain patterns do;
+    with no qualifier the bare event-chat heuristic applies."""
+    hour = int(hour)
+    if fraction == "paune":
+        hour -= 1
+        minute = 45
+    elif fraction == "sava":
+        minute = 15
+    else:  # saadhe / sade
+        minute = 30
+    qualifier = (qualifier or "").lower()
+    if qualifier in ("subah", "morning"):
+        hour %= 12
+    elif qualifier in ("shaam", "sham", "evening", "dopahar", "afternoon"):
+        hour = (hour % 12) + 12
+    elif qualifier in ("raat", "night"):
+        return _raat(hour % 12 if hour % 12 else 12, f"{minute:02d}")
+    elif 1 <= hour <= 6:
+        hour += 12
+    return f"{hour % 24:02d}:{minute:02d}"
 
 
 def _raat(hour, minute=None):
