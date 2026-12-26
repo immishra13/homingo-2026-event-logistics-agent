@@ -253,3 +253,17 @@ def test_qualified_ko_times_keep_their_qualifier():
     assert _extract_time("reporting subah ko 9 baje hai") == "09:00"
     assert _extract_time("lunch dopahar ko 2 baje serve hoga") == "14:00"
     assert _extract_time("khana shaam ko 7.30 baje serve hoga") == "19:30"
+
+
+def test_fractional_hinglish_times():
+    """Vendors write "saadhe 7 baje" for 7:30, "sava 7" for 7:15 and
+    "paune 8" for 7:45. The bare-baje rule read them as 07:00 and
+    08:00, and "subah saadhe 9" matched no time at all."""
+    assert _extract_time("baraat shaam saadhe 7 baje niklegi") == "19:30"
+    assert _extract_time("entry sava 6 baje hai") == "18:15"
+    assert _extract_time("varmala paune 7 baje hai") == "18:45"
+    assert _extract_time("khana shaam saadhe 6 baje serve hoga") == "18:30"
+    assert _extract_time("reporting subah saadhe 9 baje hai") == "09:30"
+    assert _extract_time("lunch saadhe 12 baje hai") == "12:30"
+    assert _extract_time("sound check dedh baje hai") == "13:30"
+    assert _extract_time("baraat dhai baje niklegi") == "14:30"
