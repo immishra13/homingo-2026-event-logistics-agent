@@ -267,3 +267,16 @@ def test_fractional_hinglish_times():
     assert _extract_time("lunch saadhe 12 baje hai") == "12:30"
     assert _extract_time("sound check dedh baje hai") == "13:30"
     assert _extract_time("baraat dhai baje niklegi") == "14:30"
+
+
+def test_qualifier_after_the_time():
+    """Vendors also write the qualifier after the hour: "7 baje shaam
+    ko". The bare rules read those as morning times."""
+    assert _extract_time("varmala 7 baje shaam ko hai") == "19:00"
+    assert _extract_time("entry 11 baje raat ko hai") == "23:00"
+    assert _extract_time("reporting 9 baje subah ko hai") == "09:00"
+    assert _extract_time("lunch 2 baje dopahar ko serve hoga") == "14:00"
+    assert _extract_time("baraat saadhe 7 baje shaam ko niklegi") == "19:30"
+    assert _extract_time("khana 7:30 shaam ko serve hoga") == "19:30"
+    assert _extract_time("vidaai 12 baje raat ko hai") == "00:00"
+    assert _extract_time("wrap up 1 baje raat ko hoga") == "01:00"
