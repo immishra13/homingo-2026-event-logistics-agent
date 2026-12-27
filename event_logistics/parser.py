@@ -120,6 +120,25 @@ TS_RE = re.compile(
 SENDER_LINE_RE = re.compile(r"^[A-Za-z][A-Za-z .'\-]{0,30}: ")
 
 TIME_PATTERNS = [
+    # Qualifier AFTER the time: "7 baje shaam ko", "11 baje raat ko",
+    # "saadhe 7 baje shaam ko", "7:30 shaam ko". Vendors write it both
+    # ways; without these the bare rules read 07:00 / 11:00 / 07:30,
+    # so an evening varmala landed in the morning sheet.
+    (re.compile(
+        r"\b(saadhe|sade|sava|paune)\s+(\d{1,2})(?:\s*baje)?\s+"
+        r"(subah|morning|shaam|sham|evening|dopahar|afternoon|raat|night)"
+        r"(?:\s+ko)?\b"),
+     lambda frac, h, qual: _fractional(qual, frac, h)),
+    (re.compile(
+        r"\b(\d{1,2})(?:[:.](\d{2}))?\s*baje\s+"
+        r"(subah|morning|shaam|sham|evening|dopahar|afternoon|raat|night)"
+        r"(?:\s+ko)?\b"),
+     lambda h, m, qual: _qualified(qual, h, m)),
+    (re.compile(
+        r"\b(\d{1,2})[:.](\d{2})\s+"
+        r"(subah|morning|shaam|sham|evening|dopahar|afternoon|raat|night)"
+        r"(?:\s+ko)?\b"),
+     lambda h, m, qual: _qualified(qual, h, m)),
     # saadhe 7 baje (7:30) / sava 7 (7:15) / paune 8 (7:45), with an
     # optional qualifier: "shaam saadhe 6 baje" is 18:30. Without this
     # the bare-baje rule read "saadhe 7 baje" as 07:00 and "paune 8
@@ -157,6 +176,18 @@ TIME_PATTERNS = [
     (re.compile(r"\b(\d{1,2})\s*([APap][Mm])\b"),
      lambda h, ap: _clock(h, "00", ap)),
 ]
+
+
+def _qualified(qualifier, hour, minute=None):
+    """Apply a subah/shaam/dopahar/raat qualifier to an hour, wherever
+    the qualifier sits in the message."""
+    hour = int(hour)
+    qualifier = (qualifier or "").lower()
+    if qualifier in ("subah", "morning"):
+        return f"{hour % 12:02d}:{minute or '00'}"
+    if qualifier in ("raat", "night"):
+        return _raat(hour, minute)
+    return f"{(hour % 12) + 12:02d}:{minute or '00'}"
 
 
 def _fractional(qualifier, fraction, hour):
