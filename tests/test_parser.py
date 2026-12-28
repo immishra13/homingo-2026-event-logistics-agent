@@ -280,3 +280,17 @@ def test_qualifier_after_the_time():
     assert _extract_time("khana 7:30 shaam ko serve hoga") == "19:30"
     assert _extract_time("vidaai 12 baje raat ko hai") == "00:00"
     assert _extract_time("wrap up 1 baje raat ko hoga") == "01:00"
+
+
+def test_hindi_word_hours_are_times():
+    """Vendors write the hour as a word: "saat baje shaam ko" is
+    19:00. Digit-only patterns read no time from those messages."""
+    assert _extract_time("varmala saat baje shaam ko hai") == "19:00"
+    assert _extract_time("khana nau baje raat ko serve hoga") == "21:00"
+    assert _extract_time("reporting dus baje subah hai") == "10:00"
+    assert _extract_time("baraat chhah baje niklegi") == "18:00"
+    assert _extract_time("lunch ek baje dopahar ko hai") == "13:00"
+    assert _extract_time("vidaai barah baje raat ko hai") == "00:00"
+    assert _extract_time("entry saadhe saat baje shaam ko hai") == "19:30"
+    # A word hour with no "baje" and no qualifier is not a time.
+    assert _extract_time("do chairs aur chahiye") == ""
