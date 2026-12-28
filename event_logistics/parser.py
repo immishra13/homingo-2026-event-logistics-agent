@@ -119,7 +119,37 @@ TS_RE = re.compile(
 # continuation of the previous one.
 SENDER_LINE_RE = re.compile(r"^[A-Za-z][A-Za-z .'\-]{0,30}: ")
 
+# Vendors also write the hour as a Hindi word: "saat baje shaam ko"
+# is 19:00, "nau baje raat ko" is 21:00. Digit-only patterns read
+# no time at all from those messages, so the row lost its time.
+HINDI_HOURS = {
+    "ek": 1, "do": 2, "teen": 3, "chaar": 4, "char": 4,
+    "paanch": 5, "panch": 5, "chhah": 6, "chheh": 6, "chhe": 6,
+    "saat": 7, "aath": 8, "nau": 9, "dus": 10,
+    "gyarah": 11, "barah": 12,
+}
+_HOUR_WORD = "|".join(sorted(HINDI_HOURS, key=len, reverse=True))
+_QUAL = r"(subah|morning|shaam|sham|evening|dopahar|afternoon|raat|night)"
+
 TIME_PATTERNS = [
+    (re.compile(
+        r"\b(saadhe|sade|sava|paune)\s+(" + _HOUR_WORD + r")(?:\s*baje)?\s+"
+        + _QUAL + r"(?:\s+ko)?\b"),
+     lambda frac, word, qual: _fractional(qual, frac, HINDI_HOURS[word])),
+    (re.compile(
+        r"\b" + _QUAL + r"\s+(?:ko\s+)?(saadhe|sade|sava|paune)\s+("
+        + _HOUR_WORD + r")(?:\s*baje)?\b"),
+     lambda qual, frac, word: _fractional(qual, frac, HINDI_HOURS[word])),
+    (re.compile(
+        r"\b(" + _HOUR_WORD + r")\s*baje\s+" + _QUAL + r"(?:\s+ko)?\b"),
+     lambda word, qual: _qualified(qual, HINDI_HOURS[word])),
+    (re.compile(
+        r"\b" + _QUAL + r"\s+(?:ko\s+)?(" + _HOUR_WORD + r")(?:\s*baje)?\b"),
+     lambda qual, word: _qualified(qual, HINDI_HOURS[word])),
+    (re.compile(r"\b(saadhe|sade|sava|paune)\s+(" + _HOUR_WORD + r")(?:\s*baje)?\b"),
+     lambda frac, word: _fractional(None, frac, HINDI_HOURS[word])),
+    (re.compile(r"\b(" + _HOUR_WORD + r")\s*baje\b"),
+     lambda word: _clock(HINDI_HOURS[word], "00", None)),
     # Qualifier AFTER the time: "7 baje shaam ko", "11 baje raat ko",
     # "saadhe 7 baje shaam ko", "7:30 shaam ko". Vendors write it both
     # ways; without these the bare rules read 07:00 / 11:00 / 07:30,
