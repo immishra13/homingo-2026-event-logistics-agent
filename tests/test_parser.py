@@ -294,3 +294,17 @@ def test_hindi_word_hours_are_times():
     assert _extract_time("entry saadhe saat baje shaam ko hai") == "19:30"
     # A word hour with no "baje" and no qualifier is not a time.
     assert _extract_time("do chairs aur chahiye") == ""
+
+
+def test_time_range_row_time_is_the_start():
+    """Vendors write ranges: "khana 7 se 9 baje tak". Only the end
+    hour carried "baje", so the sheet read the end, 09:00, and the
+    setup row landed two hours late. The row time is the start."""
+    assert _extract_time("khana 7 se 9 baje tak chalega") == "07:00"
+    assert _extract_time("khana 7 se 9 baje shaam tak chalega") == "19:00"
+    assert _extract_time("reporting subah 9 se 11 baje tak hai") == "09:00"
+    assert _extract_time("DJ shaam 8 se 11 baje tak bajega") == "20:00"
+    assert _extract_time("entry 6:30 se 7:30 shaam tak hai") == "18:30"
+    assert _extract_time("khana saat se nau baje shaam tak chalega") == "19:00"
+    # A quantity range is not a time range.
+    assert _extract_time("50 se 100 chairs chahiye") == ""

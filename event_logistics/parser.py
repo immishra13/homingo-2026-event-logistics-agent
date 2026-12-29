@@ -132,6 +132,27 @@ _HOUR_WORD = "|".join(sorted(HINDI_HOURS, key=len, reverse=True))
 _QUAL = r"(subah|morning|shaam|sham|evening|dopahar|afternoon|raat|night)"
 
 TIME_PATTERNS = [
+    # Time ranges: "khana 7 se 9 baje tak chalega" starts at 7, but
+    # only the end hour carried "baje", so the sheet read 09:00 and
+    # the setup row landed two hours late. The row time is the start
+    # of the range; a qualifier before or after covers the whole range.
+    (re.compile(
+        r"\b" + _QUAL + r"\s+(?:ko\s+)?(\d{1,2})(?:[:.](\d{2}))?\s+se\s+"
+        r"\d{1,2}(?:[:.]\d{2})?\s*(?:baje)?\b"),
+     lambda qual, h, m: _qualified(qual, h, m)),
+    (re.compile(
+        r"\b(\d{1,2})(?:[:.](\d{2}))?\s+se\s+\d{1,2}(?:[:.]\d{2})?\s*baje"
+        r"(?:\s+" + _QUAL + r"(?:\s+ko)?)?\b"),
+     lambda h, m, qual: _qualified(qual, h, m) if qual else _clock(h, m or "00", None)),
+    (re.compile(
+        r"\b(\d{1,2})[:.](\d{2})\s+se\s+\d{1,2}[:.]\d{2}\s+"
+        + _QUAL + r"(?:\s+ko)?\b"),
+     lambda h, m, qual: _qualified(qual, h, m)),
+    (re.compile(
+        r"\b(" + _HOUR_WORD + r")\s+se\s+(?:" + _HOUR_WORD + r")\s*baje"
+        r"(?:\s+" + _QUAL + r"(?:\s+ko)?)?\b"),
+     lambda word, qual: _qualified(qual, HINDI_HOURS[word]) if qual
+     else _clock(HINDI_HOURS[word], "00", None)),
     (re.compile(
         r"\b(saadhe|sade|sava|paune)\s+(" + _HOUR_WORD + r")(?:\s*baje)?\s+"
         + _QUAL + r"(?:\s+ko)?\b"),
